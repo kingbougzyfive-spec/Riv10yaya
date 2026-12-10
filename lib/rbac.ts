@@ -33,6 +33,8 @@ export const PERMS = {
   governance: ["super_admin", "provincial_admin", "zonal_admin", "area_admin", "parish_admin", "auditor"],
   governanceManage: ["super_admin", "provincial_admin", "zonal_admin", "area_admin", "parish_admin"],
   audit: ["super_admin", "auditor"],
+  /** Permanently delete ONE remittance or ONE monthly report (a mistaken or test submission). Super Administrator only. */
+  recordDelete: ["super_admin"],
   /** Make password-protected fill-in links for units in their care (the monthly report and remittance, or an event record). */
   fillLinks: ["super_admin", "provincial_admin", "zonal_admin", "area_admin", "parish_admin"],
   /** Create and manage special-event record forms (males, females, total, offering). */

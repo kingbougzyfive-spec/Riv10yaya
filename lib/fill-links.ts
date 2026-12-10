@@ -20,6 +20,7 @@ export const normalisePassword = (p: string) => p.trim();
 export const hashLinkPassword = (p: string) => bcrypt.hash(normalisePassword(p), 10);
 
 export const MAX_FAILS = 5;
+export const MAX_FAILS_MULTI = 12; // many different people share the password of a multi-parish link, so honest typos should not lock everyone out
 export const LOCK_MS = 15 * MIN;
 export const SESSION_MS = 3 * 60 * MIN;
 export const EXPIRY_DAYS = [1, 3, 7, 14, 30] as const;
@@ -47,7 +48,7 @@ export async function tryPassword(link: any, password: string): Promise<boolean>
   const ok = await bcrypt.compare(normalisePassword(password), link.passwordHash);
   if (ok) { link.failedAttempts = 0; link.lockedUntil = undefined; await link.save(); return true; }
   link.failedAttempts = (link.failedAttempts ?? 0) + 1;
-  if (link.failedAttempts >= MAX_FAILS) { link.lockedUntil = new Date(Date.now() + LOCK_MS); link.failedAttempts = 0; }
+  if (link.failedAttempts >= (link.multi ? MAX_FAILS_MULTI : MAX_FAILS)) { link.lockedUntil = new Date(Date.now() + LOCK_MS); link.failedAttempts = 0; }
   await link.save();
   return false;
 }
@@ -85,9 +86,22 @@ export function submitterFor(link: any, who: { name: string; phone: string }) {
   return { id: String(link.createdBy), byName, audit: { id: String(link.createdBy), name: byName, email: "", role: undefined } as any };
 }
 
-/** The unit a monthly link is for, in the same shape the signed-in forms use. */
-export async function identityOfLink(link: any) {
+/** The parishes a link covers: the one it was made for, or the whole list of a multi-parish link. */
+export const allowedParishes = (link: any): string[] => (link.multi ? (link.parishes ?? []).map(String) : link.parish ? [String(link.parish)] : []);
+
+/**
+ * The unit a link is for, in the same shape the signed-in forms use. On a multi-parish link the person must name their parish, and it must be one the
+ * link covers (checked here on the server, whatever the browser sends). The parent zone and area come from the database, never from the request.
+ */
+export async function identityOfLink(link: any, parishId?: string | null) {
   const { Zone, Area, Parish } = await getDb();
+  if (link.multi) {
+    if (!parishId || !allowedParishes(link).includes(parishId)) throw new ApiError(400, "Please choose your parish from the list.");
+    const p: any = await Parish.findById(parishId, { name: 1, zone: 1, area: 1 }).lean();
+    if (!p) throw new ApiError(404, "That parish no longer exists.");
+    const [z, a]: any[] = await Promise.all([Zone.findById(p.zone, { name: 1 }).lean(), p.area ? Area.findById(p.area, { name: 1 }).lean() : null]);
+    return { type: "parish" as const, zone: String(p.zone), area: p.area ? String(p.area) : null, parish: String(p._id), names: { zone: z?.name, area: a?.name ?? null, parish: p.name } };
+  }
   const [z, a, p] = await Promise.all([
     link.zone ? Zone.findById(link.zone, { name: 1 }).lean<any>() : null,
     link.area ? Area.findById(link.area, { name: 1 }).lean<any>() : null,

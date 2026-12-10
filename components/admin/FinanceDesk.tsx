@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Bot, ExternalLink, Landmark, Loader2, Percent } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { DeleteRecord } from "./DeleteRecord";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { api } from "@/lib/fetcher";
@@ -125,6 +126,7 @@ function Detail({ r, role, canReview, onClose, onDone }: { r: any; role: Role; c
 
         {canReview && r.kind === "yst" && <Adjust act={act} busy={busy} />}
         {isParish && r.kind === "yst" && !t.satisfied && <AddPayment r={r} onDone={onDone} />}
+        {role === "super_admin" && <DeleteRecord url={`/api/remittances/${r.id}`} what={r.kind === "levy" ? "this levy" : "this remittance"} willRemove="The record, all its payments and adjustments, and the receipt files uploaded for it will be removed." onDeleted={onDone} />}
       </div>
     </Modal>
   );

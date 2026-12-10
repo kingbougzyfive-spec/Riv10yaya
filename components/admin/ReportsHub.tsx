@@ -13,6 +13,7 @@ import { formatNaira, MONTHS } from "@/lib/money";
 import { FIELDS } from "@/lib/report-config";
 import { COMPLIANCE_BADGE, FV_LABEL, REPORT_BADGE, REPORT_LABEL, type ReportStatus } from "@/lib/verification";
 import { ActivityFields, ContactSection, PeriodPicker, statusBadge, statusLabel, type Contact } from "./report-bits";
+import { DeleteRecord } from "./DeleteRecord";
 
 const Bar = ({ a, b, label }: { a: number; b: number; label: string }) => (
   <div className="glass p-5">
@@ -24,7 +25,7 @@ const Bar = ({ a, b, label }: { a: number; b: number; label: string }) => (
 
 const Tel = ({ n }: { n?: string }) => (n ? <a href={`tel:${n}`} className="inline-flex items-center gap-1.5 font-semibold text-brand hover:underline"><Phone className="h-3.5 w-3.5" />{n}</a> : null);
 
-export function ReportsHub({ canSubmit, canReview }: { canSubmit: boolean; canReview?: boolean }) {
+export function ReportsHub({ canSubmit, canReview, canDelete }: { canSubmit: boolean; canReview?: boolean; canDelete?: boolean }) {
   const toast = useToast();
   const now = new Date();
   const [p, setP] = useState({ month: now.getMonth() + 1, year: now.getFullYear() });
@@ -127,6 +128,7 @@ export function ReportsHub({ canSubmit, canReview }: { canSubmit: boolean; canRe
                 ))}</ul></details>
             )}
             {canSubmit && <button className="btn btn-ghost" onClick={() => setRevising(open)}>Revise this report</button>}
+            {canDelete && <DeleteRecord url={`/api/reports/${open.id}`} what="this report" willRemove="The report and its whole revision history will be removed." onDeleted={() => { setOpen(null); reload(); }} />}
           </div>
         )}
       </Modal>

@@ -84,6 +84,9 @@ const fillLinkSchema = new Schema(
     zone: { type: Schema.Types.ObjectId, ref: "Zone" },
     area: { type: Schema.Types.ObjectId, ref: "Area" },
     parish: { type: Schema.Types.ObjectId, ref: "Parish" },
+    /** A link shared by SEVERAL parishes (any zones). Each person picks their own parish after the password; they can only ever pick one listed here. */
+    multi: { type: Boolean, default: false },
+    parishes: { type: [{ type: Schema.Types.ObjectId, ref: "Parish" }], default: undefined },
     /** monthly links: the reporting period the form is fixed to. */
     month: Number,
     year: Number,

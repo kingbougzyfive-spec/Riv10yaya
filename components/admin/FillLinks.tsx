@@ -1,6 +1,7 @@
 "use client";
 import { Ban, CalendarPlus, Check, Copy, KeyRound, Link2, Loader2, Share2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { UnitPicker } from "./UnitPicker";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
@@ -27,7 +28,9 @@ export function FillLinks({ role }: { role: string }) {
   const [links, setLinks] = useState<any[] | null>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [loadErr, setLoadErr] = useState("");
-  const [f, setF] = useState({ purpose: "monthly" as "monthly" | "event", level: levels[0], unit: "", month: now.getMonth() + 1, year: now.getFullYear(), eventForm: "", label: "", days: 7, own: false, password: "", q: "" });
+  const [f, setF] = useState({ purpose: "monthly" as "monthly" | "event", level: levels[0], unit: "", month: now.getMonth() + 1, year: now.getFullYear(), eventForm: "", many: false, label: "", days: 7, own: false, password: "", q: "" });
+  const [picked, setPicked] = useState<string[]>([]);
+  const [prog, setProg] = useState<{ id: string; rows: any[] | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<{ url: string; password: string; expiresAt: string; what: string } | null>(null);
 
@@ -47,20 +50,32 @@ export function FillLinks({ role }: { role: string }) {
     return all.filter((o: any) => !n || o.label.toLowerCase().includes(n)).sort(byLabel);
   }, [org, level, f.q]);
 
+  // One link for several parishes (any zones): everyone picks their own parish after the password.
+  const canMany = level === "parish" && (f.purpose === "monthly" || ev?.level === "parish");
+  const manyMode = f.many && canMany;
+  const parishOpts = useMemo((): { id: string; label: string }[] => {
+    if (!org) return [];
+    const zn = (id: string) => org.zones.find((z: any) => z.id === id)?.name ?? "";
+    const an = (id: string | null) => (id ? org.areas.find((a: any) => a.id === id)?.name ?? "" : "");
+    return org.parishes.filter((p: any) => p.active !== false).map((p: any) => ({ id: p.id, label: `${p.name} (${[an(p.area), zn(p.zone)].filter(Boolean).join(", ")})` })).sort(byLabel);
+  }, [org]);
+  const addWhere = (test: (p: any) => boolean) => setPicked((cur) => [...new Set([...cur, ...org.parishes.filter((p: any) => p.active !== false && test(p)).map((p: any) => p.id)])]);
+
   async function create(e: React.FormEvent) {
     e.preventDefault();
     if (f.purpose === "event" && !f.eventForm) return toast.err("Choose the event form.");
-    if (level !== "province" && !f.unit) return toast.err(`Choose the ${level}.`);
+    if (manyMode && picked.length < 2) return toast.err("Choose at least two parishes, or switch to One parish.");
+    if (!manyMode && level !== "province" && !f.unit) return toast.err(`Choose the ${level}.`);
     if (f.own && f.password.trim().length < 6) return toast.err("The password must be at least 6 characters.");
     setBusy(true);
     try {
       const r = await api("/api/links", { method: "POST", json: {
-        purpose: f.purpose, unit: { type: level, id: level === "province" ? undefined : f.unit }, ...(f.purpose === "monthly" ? { month: f.month, year: f.year } : { eventForm: f.eventForm }),
+        purpose: f.purpose, ...(manyMode ? { parishes: picked } : { unit: { type: level, id: level === "province" ? undefined : f.unit } }), ...(f.purpose === "monthly" ? { month: f.month, year: f.year } : { eventForm: f.eventForm }),
         label: f.label, expiresInDays: f.days, ...(f.own ? { password: f.password.trim() } : {}),
       } });
-      const unitName = options.find((o) => o.id === f.unit)?.label ?? "the whole province";
+      const unitName = manyMode ? `${picked.length} parishes` : options.find((o) => o.id === f.unit)?.label ?? "the whole province";
       setMade({ url: `${window.location.origin}${r.path}`, password: r.password, expiresAt: r.expiresAt, what: f.purpose === "monthly" ? `${level === "parish" ? "Monthly report and remittance" : "Monthly report"} · ${unitName} · ${MONTHS[f.month - 1]} ${f.year}` : `${ev?.title} · ${unitName}` });
-      setF((s) => ({ ...s, label: "", unit: "", password: "" }));
+      setF((s) => ({ ...s, label: "", unit: "", password: "" })); setPicked([]);
       await load();
     } catch (er: any) { toast.err(er.message); }
     setBusy(false);
@@ -117,7 +132,32 @@ export function FillLinks({ role }: { role: string }) {
             </select>
           </div>
         )}
-        {(f.purpose === "monthly" || ev) && level !== "province" && (
+        {canMany && (
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="One parish or several">
+            {([[false, "One parish"], [true, "Several parishes, one link"]] as const).map(([v, l]) => (
+              <button type="button" key={l} role="radio" aria-checked={f.many === v} onClick={() => setF({ ...f, many: v })} className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${f.many === v ? "border-brand bg-brand/20" : "border-white/15 text-white/75 hover:bg-white/5"}`}>{l}</button>
+            ))}
+          </div>
+        )}
+        {manyMode && org && (
+          <div className="space-y-3">
+            <p className="text-xs text-white/70">Everyone who gets this link and its password picks <strong>their own parish</strong> from the ones you choose here, then fills in the report and remittance for it. You can mix parishes from different zones.</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <select className="input" value="" onChange={(e) => { if (e.target.value) addWhere((p) => p.zone === e.target.value); }} aria-label="Add all parishes in a zone">
+                <option value="">Add all parishes in a zone…</option>{[...org.zones].sort((a: any, b: any) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((z: any) => <option key={z.id} value={z.id}>{z.name}</option>)}
+              </select>
+              <select className="input" value="" onChange={(e) => { if (e.target.value) addWhere((p) => p.area === e.target.value); }} aria-label="Add all parishes in an area">
+                <option value="">Add all parishes in an area…</option>{[...org.areas].sort((a: any, b: any) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => addWhere(() => true)}>Add all {parishOpts.length} parishes I can see</button>
+              <button type="button" className="btn btn-sm btn-ghost" disabled={!picked.length} onClick={() => setPicked([])}>Clear</button>
+            </div>
+            <UnitPicker title="Parishes for this link" options={parishOpts} value={picked} onChange={setPicked} />
+          </div>
+        )}
+        {!manyMode && (f.purpose === "monthly" || ev) && level !== "province" && (
           <div>
             <label className="label capitalize">Which {level}?</label>
             {options.length > 8 || f.q ? <input className="input mb-2" placeholder={`Type to find the ${level}…`} value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} aria-label={`Search ${level}`} /> : null}
@@ -160,10 +200,33 @@ export function FillLinks({ role }: { role: string }) {
               <span className={`badge ${STATE[l.state]?.cls}`}>{STATE[l.state]?.label ?? l.state}</span>
             </div>
             <p className="text-xs text-white/65">Expires {fmt(l.expiresAt)} · opened {l.opens} time{l.opens === 1 ? "" : "s"}{l.lastFilledBy ? ` · last by ${l.lastFilledBy}` : ""}</p>
+            {l.multi && l.progress && (
+              <div className="space-y-2">
+                <p className="flex flex-wrap gap-1.5 text-xs">
+                  {l.purpose === "monthly" ? <><span className={`badge ${l.progress.remittances === l.progress.parishes ? "badge-ok" : "badge-warn"}`}>Remittances {l.progress.remittances} of {l.progress.parishes}</span><span className={`badge ${l.progress.reports === l.progress.parishes ? "badge-ok" : "badge-warn"}`}>Reports {l.progress.reports} of {l.progress.parishes}</span></> : <span className={`badge ${l.progress.records === l.progress.parishes ? "badge-ok" : "badge-warn"}`}>Records {l.progress.records} of {l.progress.parishes}</span>}
+                </p>
+                <button className="btn btn-sm btn-ghost" onClick={async () => { if (prog?.id === l.id) return setProg(null); setProg({ id: l.id, rows: null }); try { const d = await api(`/api/links/progress?id=${l.id}`); setProg({ id: l.id, rows: d.rows }); } catch (er: any) { toast.err(er.message); setProg(null); } }}>{prog?.id === l.id ? "Hide the list" : "Who has submitted?"}</button>
+                {prog && prog.id === l.id && (
+                  <div className="rounded-xl border border-white/10 p-3 text-sm">
+                    {!prog.rows ? <p className="text-white/65">Loading…</p> : ((rows: any[]) => {
+                      const done = (r: any) => (l.purpose === "monthly" ? r.report && (l.unitType !== "parish" || r.remittance) : r.record);
+                      const waiting = rows.filter((r) => !done(r));
+                      return (<>
+                        <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{waiting.length} still waiting</p>{waiting.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => copy(waiting.map((r) => r.name).join("\n"), toast, "List")}><Copy className="h-4 w-4" />Copy names</button>}</div>
+                        <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto">{rows.map((r) => (
+                          <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 py-1 last:border-0"><span className="min-w-0 truncate">{r.name}<span className="text-white/65"> · {r.area || r.zone}</span></span>
+                            <span className="flex gap-1 text-[11px]">{l.purpose === "monthly" ? <>{l.unitType === "parish" && <span className={`badge ${r.remittance ? "badge-ok" : ""}`}>Remittance {r.remittance ? "✓" : "–"}</span>}<span className={`badge ${r.report ? "badge-ok" : ""}`}>Report {r.report ? "✓" : "–"}</span></> : <span className={`badge ${r.record ? "badge-ok" : ""}`}>Record {r.record ? "✓" : "–"}</span>}</span></li>
+                        ))}</ul>
+                      </>);
+                    })(prog.rows)}
+                  </div>
+                )}
+              </div>
+            )}
             <p className="flex flex-wrap gap-1.5 text-xs">
-              {l.purpose === "monthly" && l.unitType === "parish" && <span className={`badge ${l.remittanceAt ? "badge-ok" : ""}`}>Remittance {l.remittanceAt ? "submitted" : "not yet"}</span>}
-              {l.purpose === "monthly" && <span className={`badge ${l.reportAt ? "badge-ok" : ""}`}>Report {l.reportAt ? "submitted" : "not yet"}</span>}
-              {l.purpose === "event" && <span className={`badge ${l.recordAt ? "badge-ok" : ""}`}>Record {l.recordAt ? "submitted" : "not yet"}</span>}
+              {!l.multi && l.purpose === "monthly" && l.unitType === "parish" && <span className={`badge ${l.remittanceAt ? "badge-ok" : ""}`}>Remittance {l.remittanceAt ? "submitted" : "not yet"}</span>}
+              {!l.multi && l.purpose === "monthly" && <span className={`badge ${l.reportAt ? "badge-ok" : ""}`}>Report {l.reportAt ? "submitted" : "not yet"}</span>}
+              {!l.multi && l.purpose === "event" && <span className={`badge ${l.recordAt ? "badge-ok" : ""}`}>Record {l.recordAt ? "submitted" : "not yet"}</span>}
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               <button className="btn btn-sm btn-ghost" onClick={() => copy(`${window.location.origin}${l.path}`, toast, "Link")}><Copy className="h-4 w-4" />Copy link</button>

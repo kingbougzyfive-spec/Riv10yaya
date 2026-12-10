@@ -46,3 +46,24 @@ export const PATCH = handle<Ctx>(async (req, ctx) => {
   await audit(user, `report.revise.${r.type}`, `${r.reportId ?? r._id} v${r.revision}`, { note: body.note }, req);
   return { ok: true, revision: r.revision };
 });
+
+const deleteSchema = z.object({ confirm: z.literal("DELETE", { errorMap: () => ({ message: "Type DELETE to confirm." }) }), reason: z.string().trim().max(300).optional().default("") });
+
+/**
+ * Permanently deletes ONE monthly report (with its revision history) as if it was never submitted. The unit can then submit that month again.
+ * Only the Super Administrator can do this. One line stays in the audit log (who deleted what, when).
+ * Area and zone reports that were already submitted keep the totals they were submitted with; delete and resubmit them if they must change.
+ */
+export const DELETE = handle<Ctx>(async (req, ctx) => {
+  const user = await requireApiUser(PERMS.recordDelete);
+  const { id } = await ctx.params;
+  if (!mongoose.isValidObjectId(id)) throw new ApiError(404, "Report not found.");
+  const i = deleteSchema.parse(await req.json().catch(() => ({})));
+  const { Report } = await getDb();
+  const r: any = await Report.findById(id).lean();
+  if (!r) throw new ApiError(404, "Report not found.");
+  await Report.collection.deleteOne({ _id: r._id }); // straight to the collection: the model refuses to delete submitted reports, and this one Super Administrator action is the only exception
+  const unit = r.names?.parish ?? r.names?.area ?? r.names?.zone ?? "Unit";
+  await audit(user, "report.delete", `${unit} · ${r.type} report ${r.month}/${r.year}`, { entity: "report", entityId: String(r._id), reason: i.reason || undefined, before: { reportId: r.reportId, type: r.type, month: r.month, year: r.year, status: r.status, revisions: (r.history ?? []).length } }, req);
+  return { ok: true };
+});
