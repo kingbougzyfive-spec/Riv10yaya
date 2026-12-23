@@ -8,7 +8,7 @@ const map = readFileSync(join(root, "lib/model-map.ts"), "utf8");
 const reg = models.match(/SYNC_COLLECTIONS = \[(.*?)\] as const/s)[1].match(/"([A-Za-z]+)"/g).map((s) => s.slice(1, -1));
 let bad = 0; const t = (c, m) => { console.log(`${c ? "ok  " : "FAIL"} ${m}`); if (!c) bad++; };
 const entries = [...map.matchAll(/^\s{2}(\w+): \{ model: "(\w+)"/gm)];
-t(entries.length === 33, `${entries.length} specification models mapped (expected 33)`);
+t(entries.length === 58, `${entries.length} specification models mapped (expected 58)`);
 for (const [, spec, m] of entries) t(reg.includes(m), `${spec} -> ${m} is registered`);
 for (const [what, re] of [
   ["one yst remittance per parish per period", /remittanceSchema\.index\(\{ parish: 1, month: 1, year: 1 \}, \{ unique: true, partialFilterExpression: \{ kind: "yst" \}/],

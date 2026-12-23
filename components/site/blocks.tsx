@@ -20,6 +20,7 @@ export const NAV = [
   { href: "/zones", label: "Zones & Areas" },
   { href: "/gallery", label: "Gallery" },
   { href: "/contact", label: "Contact" },
+  ...(process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED === "true" ? [{ href: "/yaya-life", label: "YAYA Life" }] : []),
 ];
 
 export function Logo({ site, size = 40 }: { site: SiteData; size?: number }) {

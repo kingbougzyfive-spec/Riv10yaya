@@ -88,6 +88,14 @@ export function AdminShell({ user, brand, children, nav, home = "/admin" }: { us
         );
       })}
       <div className="mt-auto space-y-1 pt-4">
+        {process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED === "true" && (
+          <>
+            <Link href="/yaya-life" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-brand hover:bg-brand/10"><Sparkles className="h-4 w-4" />YAYA Life</Link>
+            {can(user.role, "yayaLifeAdmin") && (
+              <Link href="/yaya-life/admin" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm text-white/65 hover:bg-white/5 hover:text-white"><ShieldCheck className="h-4 w-4" />YAYA Life Admin</Link>
+            )}
+          </>
+        )}
         <Link href="/admin/account" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm text-white/65 hover:bg-white/5 hover:text-white"><KeyRound className="h-4 w-4" />My account</Link>
         <Link href="/" target="_blank" className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm text-white/65 hover:bg-white/5 hover:text-white"><ExternalLink className="h-4 w-4" />View website</Link>
         <button onClick={async () => { await signOutEverywhereLocal(); router.push("/login"); router.refresh(); }} className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm text-white/65 hover:bg-red-500/10 hover:text-red-300"><LogOut className="h-4 w-4" />Sign out</button>

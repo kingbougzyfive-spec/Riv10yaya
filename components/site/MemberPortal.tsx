@@ -63,6 +63,11 @@ export function MemberPortal({ view = "overview" }: { view?: MemberView }) {
       </motion.div>
 
       <div className="space-y-5">
+        {process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED === "true" && (
+          <Link href="/yaya-life" className="inline-flex w-fit items-center rounded-xl border border-brand/30 bg-brand/10 px-4 py-2 text-sm font-semibold text-brand hover:bg-brand/20">
+            Open YAYA Life <span aria-hidden className="ml-2">→</span>
+          </Link>
+        )}
         <div className="glass flex gap-1 overflow-x-auto p-1">
           {([["overview", "/member", "Overview"], ["profile", "/member/profile", "Profile"], ["events", "/member/events", "Events"], ["attendance", "/member/attendance", "Attendance"], ["notifications", "/member/notifications", "Notifications"]] as const).map(([k, href, label]) => (
             <Link key={k} href={href} className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold ${view === k ? "bg-brand/20 text-brand" : "text-white/65 hover:text-white"}`}>{label}</Link>

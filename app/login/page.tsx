@@ -6,6 +6,7 @@ import { useState } from "react";
 import { AuthShell } from "@/components/AuthShell";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/fetcher";
+import { safeNextPath } from "@/lib/yaya-life";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 
 export default function LoginPage() {
@@ -20,7 +21,9 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const r = await api("/api/auth/login", { method: "POST", json: { email, password } });
-      router.push(r.mustChange ? (r.role === "member" ? "/member?force=1" : "/admin/account?force=1") : r.role === "member" ? "/member" : r.role === "parish_admin" ? "/portal" : "/admin");
+      const requested = new URLSearchParams(window.location.search).get("next");
+      const safeNext = safeNextPath(requested);
+      router.push(r.mustChange ? (r.role === "member" ? "/member?force=1" : "/admin/account?force=1") : safeNext || (r.role === "member" ? "/member" : r.role === "parish_admin" ? "/portal" : "/admin"));
       router.refresh();
     } catch (err: any) {
       toast.err(err.message);

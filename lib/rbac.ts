@@ -41,6 +41,16 @@ export const PERMS = {
   eventForms: ["super_admin"],
   /** Fill in, see and summarise event records for the units they are in charge of. */
   eventRecords: ["super_admin", "provincial_admin", "zonal_admin", "area_admin", "parish_admin", "event_admin", "auditor"],
+  /** YAYA Life permissions (reuses existing roles; no parallel admin identity system). */
+  yayaLifeProfile: ["super_admin", "finance_admin", "provincial_admin", "zonal_admin", "area_admin", "parish_admin", "event_admin", "department_admin", "member", "auditor"],
+  yayaLifeAdmin: ["super_admin", "provincial_admin", "zonal_admin", "finance_admin", "department_admin", "event_admin"],
+  yayaLifeOpportunities: ["super_admin", "provincial_admin", "event_admin", "zonal_admin"],
+  yayaLifeDirectory: ["super_admin", "provincial_admin", "zonal_admin"],
+  yayaLifeAcademy: ["super_admin", "provincial_admin", "department_admin"],
+  yayaLifeMentorship: ["super_admin", "provincial_admin", "zonal_admin", "area_admin", "parish_admin"],
+  yayaLifeModerate: ["super_admin", "provincial_admin", "zonal_admin", "auditor"],
+  yayaLifeModerateAct: ["super_admin", "provincial_admin", "zonal_admin"],
+  yayaLifeEnterprise: ["super_admin", "provincial_admin", "finance_admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export const can = (role: Role, perm: keyof typeof PERMS) => (PERMS[perm] as readonly Role[]).includes(role);

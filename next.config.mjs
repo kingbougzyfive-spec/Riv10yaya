@@ -63,6 +63,11 @@ const nextConfig = {
       { source: "/portal/:path*", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
       { source: "/member/:path*", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
       { source: "/member", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
+      { source: "/yaya-life/profile", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
+      { source: "/yaya-life/passport", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
+      { source: "/yaya-life/mentorship", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
+      { source: "/yaya-life/enterprise/:path*", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
+      { source: "/yaya-life/admin/:path*", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] },
     ];
   },

@@ -5,6 +5,15 @@ import { orgChain, reportShapeProblem } from "./org-chain";
 import { slugify } from "./slug";
 import { periodDue, periodKey, periodLabel } from "./period";
 import { additionalLevySchema, bankReconciliationSchema, contributionSchema, financialApprovalSchema, paymentTransactionSchema, permissionSchema, reportingPeriodSchema, roleSchema } from "./schemas-extra";
+import {
+  yayaLifeProfileSchema, opportunitySchema, savedOpportunitySchema, opportunityApplicationSchema,
+  businessProfileSchema, serviceListingSchema, serviceEnquirySchema,
+  courseSchema, courseLessonSchema, courseEnrollmentSchema,
+  mentorProfileSchema, mentorshipRequestSchema, achievementSchema,
+  communitySpaceSchema, communityPostSchema, communityCommentSchema, communityReportSchema,
+  volunteerInitiativeSchema, volunteerApplicationSchema,
+  projectRequestSchema, projectProposalSchema, enterpriseProjectSchema, projectMilestoneSchema, partnershipSchema, commercialRecordSchema,
+} from "./yaya-life-schemas";
 export { ROLES, ROLE_LABELS } from "./roles";
 export type { Role } from "./roles";
 import type { Role } from "./roles";
@@ -875,7 +884,7 @@ for (const op of ["deleteOne", "deleteMany", "findOneAndDelete"] as const) bankR
 reportingPeriodSchema.pre("deleteOne", refuse("Reporting periods") as any);
 reportingPeriodSchema.pre("deleteMany", refuse("Reporting periods") as any);
 
-export const SYNC_COLLECTIONS = ["FillLink", "EventForm", "EventRecord", "AdminRequest", "User", "Zone", "Area", "Parish", "Site", "Media", "Audit", "SystemConfig", "Remittance", "Report", "Event", "Registration", "Member", "AttendanceSession", "Attendance", "Announcement", "Department", "PasswordReset", "PushSub", "Notification", "NotificationLog", "SheetSyncLog", "AiLog", "Appointment", "Committee", "Task", "Meeting", "GovDocument", "Role", "Permission", "ReportingPeriod", "AdditionalLevy", "Contribution", "PaymentTransaction", "FinancialApproval", "BankReconciliationRecord"] as const;
+export const SYNC_COLLECTIONS = ["FillLink", "EventForm", "EventRecord", "AdminRequest", "User", "Zone", "Area", "Parish", "Site", "Media", "Audit", "SystemConfig", "Remittance", "Report", "Event", "Registration", "Member", "AttendanceSession", "Attendance", "Announcement", "Department", "PasswordReset", "PushSub", "Notification", "NotificationLog", "SheetSyncLog", "AiLog", "Appointment", "Committee", "Task", "Meeting", "GovDocument", "Role", "Permission", "ReportingPeriod", "AdditionalLevy", "Contribution", "PaymentTransaction", "FinancialApproval", "BankReconciliationRecord", "YayaLifeProfile", "Opportunity", "SavedOpportunity", "OpportunityApplication", "BusinessProfile", "ServiceListing", "ServiceEnquiry", "Course", "CourseLesson", "CourseEnrollment", "MentorProfile", "MentorshipRequest", "Achievement", "CommunitySpace", "CommunityPost", "CommunityComment", "CommunityReport", "VolunteerInitiative", "VolunteerApplication", "ProjectRequest", "ProjectProposal", "EnterpriseProject", "ProjectMilestone", "Partnership", "CommercialRecord"] as const;
 /** Collections that stay on the running database only (not copied to backup databases). */
 export const LOCAL_ONLY = ["RateLimit", "ErrorLog"] as const;
 export type ModelName = (typeof SYNC_COLLECTIONS)[number] | (typeof LOCAL_ONLY)[number];
@@ -921,6 +930,31 @@ const schemas: Record<ModelName, Schema> = {
   PaymentTransaction: paymentTransactionSchema,
   FinancialApproval: financialApprovalSchema,
   BankReconciliationRecord: bankReconciliationSchema,
+  YayaLifeProfile: yayaLifeProfileSchema,
+  Opportunity: opportunitySchema,
+  SavedOpportunity: savedOpportunitySchema,
+  OpportunityApplication: opportunityApplicationSchema,
+  BusinessProfile: businessProfileSchema,
+  ServiceListing: serviceListingSchema,
+  ServiceEnquiry: serviceEnquirySchema,
+  Course: courseSchema,
+  CourseLesson: courseLessonSchema,
+  CourseEnrollment: courseEnrollmentSchema,
+  MentorProfile: mentorProfileSchema,
+  MentorshipRequest: mentorshipRequestSchema,
+  Achievement: achievementSchema,
+  CommunitySpace: communitySpaceSchema,
+  CommunityPost: communityPostSchema,
+  CommunityComment: communityCommentSchema,
+  CommunityReport: communityReportSchema,
+  VolunteerInitiative: volunteerInitiativeSchema,
+  VolunteerApplication: volunteerApplicationSchema,
+  ProjectRequest: projectRequestSchema,
+  ProjectProposal: projectProposalSchema,
+  EnterpriseProject: enterpriseProjectSchema,
+  ProjectMilestone: projectMilestoneSchema,
+  Partnership: partnershipSchema,
+  CommercialRecord: commercialRecordSchema,
   RateLimit: rateLimitSchema,
   ErrorLog: errorLogSchema,
 };
