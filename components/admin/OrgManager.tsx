@@ -8,15 +8,17 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { api } from "@/lib/fetcher";
 import { cn } from "@/lib/cn";
 
-type Zone = { id: string; name: string; hasAreas: boolean; active: boolean };
+type Zone = { id: string; name: string; hasAreas: boolean; active: boolean; description?: string };
 type Area = { id: string; name: string; zone: string; active: boolean };
-type Parish = { id: string; name: string; zone: string; area: string | null; active: boolean; address?: string };
+type Parish = { id: string; name: string; zone: string; area: string | null; active: boolean; address?: string; pastorPhone?: string };
 type Dlg =
   | { kind: "zone"; edit?: Zone }
   | { kind: "area"; zone?: string; edit?: Area }
   | { kind: "parish"; zone?: string; area?: string | null; edit?: Parish }
   | { kind: "transfer"; parish: Parish }
   | null;
+
+const splitLines = (raw: string) => raw.split(/\r?\n|,/).map((s) => s.trim()).filter(Boolean);
 
 export function OrgManager({ canManage }: { canManage: boolean }) {
   const toast = useToast();
@@ -25,8 +27,11 @@ export function OrgManager({ canManage }: { canManage: boolean }) {
   const [q, setQ] = useState("");
   const [dlg, setDlg] = useState<Dlg>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
-
   const [syncing, setSyncing] = useState(false);
+
+  const load = useCallback(() => api("/api/org").then(setData).catch((e) => toast.err(e.message)), [toast]);
+  useEffect(() => { load(); }, [load]);
+
   async function syncList() {
     setSyncing(true);
     try {
@@ -36,8 +41,6 @@ export function OrgManager({ canManage }: { canManage: boolean }) {
     } catch (e: any) { toast.err(e.message); }
     setSyncing(false);
   }
-  const load = useCallback(() => api("/api/org").then(setData).catch((e) => toast.err(e.message)), [toast]);
-  useEffect(() => { load(); }, [load]);
 
   const tree = useMemo(() => {
     if (!data) return [];
@@ -74,12 +77,22 @@ export function OrgManager({ canManage }: { canManage: boolean }) {
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <div className="mb-5 flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-[200px] flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/65" /><input className="input !pl-10" placeholder="Search zone, area or parish…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        {canManage && <button className="btn btn-ghost" disabled={syncing} onClick={syncList} title="Adds any Rivers Province 10 zone, area or parish that is missing. Never changes what you already have."><RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />{syncing ? "Updating…" : "Update from official list"}</button>}
-        {canManage && <button className="btn btn-primary" onClick={() => setDlg({ kind: "zone" })}><Plus className="h-4 w-4" />Add zone</button>}
+        {canManage && (
+          <>
+            <button className="btn btn-ghost" disabled={syncing} onClick={syncList} title="Adds any Rivers Province 10 zone, area or parish that is missing. Never changes what you already have.">
+              <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />{syncing ? "Updating…" : "Update from official list"}
+            </button>
+            <button className="btn btn-ghost" onClick={() => setDlg({ kind: "area" })}><Plus className="h-4 w-4" />Add area</button>
+            <button className="btn btn-ghost" onClick={() => setDlg({ kind: "parish" })}><Plus className="h-4 w-4" />Add parish</button>
+            <button className="btn btn-primary" onClick={() => setDlg({ kind: "zone" })}><Plus className="h-4 w-4" />Add zone</button>
+          </>
+        )}
       </div>
+
       {tree.length === 0 && <div className="glass p-10 text-center text-white/65">{data.zones.length ? "Nothing matches your search." : "No zones yet. Add your first zone to start building the structure."}</div>}
+
       <div className="space-y-4">
         {tree.map((z, i) => {
           const isOpen = open[z.id] ?? !!q;
@@ -89,17 +102,27 @@ export function OrgManager({ canManage }: { canManage: boolean }) {
               <button className="flex w-full items-center justify-between gap-3 p-4 text-left" onClick={() => setOpen({ ...open, [z.id]: !isOpen })}>
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand/20 text-brand"><Layers className="h-5 w-5" /></div>
-                  <div className="min-w-0"><p className={cn("truncate font-bold", !z.active && "text-white/65")}>{z.name}</p><p className="text-xs text-white/65">{z.hasAreas ? `${z.areas.length} areas` : "Standalone zone"} · {count} parishes</p></div>
+                  <div className="min-w-0">
+                    <p className={cn("truncate font-bold", !z.active && "text-white/65")}>{z.name}</p>
+                    <p className="text-xs text-white/65">{z.hasAreas ? `${z.areas.length} areas` : "Standalone zone"} · {count} parishes</p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2"><span className={cn("badge", z.active ? "badge-ok" : "badge-bad")}>{z.active ? "Active" : "Inactive"}</span><ChevronDown className={cn("h-4 w-4 transition", isOpen && "rotate-180")} /></div>
               </button>
               {isOpen && (
                 <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} className="space-y-1 border-t border-white/10 p-3">
+                  {z.description && <p className="px-3 pb-1 text-xs text-white/65">{z.description}</p>}
                   {canManage && (
                     <div className="mb-2 flex flex-wrap gap-2">
                       <button className="btn btn-ghost btn-sm" onClick={() => setDlg({ kind: "zone", edit: z })}><Pencil className="h-3.5 w-3.5" />Edit zone</button>
-                      {z.hasAreas ? <button className="btn btn-ghost btn-sm" onClick={() => setDlg({ kind: "area", zone: z.id })}><Plus className="h-3.5 w-3.5" />Add area</button>
-                        : <button className="btn btn-ghost btn-sm" onClick={() => setDlg({ kind: "parish", zone: z.id, area: null })}><Plus className="h-3.5 w-3.5" />Add parish</button>}
+                      {z.hasAreas ? (
+                        <>
+                          <button className="btn btn-primary btn-sm" onClick={() => setDlg({ kind: "area", zone: z.id })}><Plus className="h-3.5 w-3.5" />Add area</button>
+                          <button className="btn btn-ghost btn-sm" onClick={() => setDlg({ kind: "parish", zone: z.id })}><Plus className="h-3.5 w-3.5" />Add parish</button>
+                        </>
+                      ) : (
+                        <button className="btn btn-primary btn-sm" onClick={() => setDlg({ kind: "parish", zone: z.id, area: null })}><Plus className="h-3.5 w-3.5" />Add parish</button>
+                      )}
                       <button className="btn btn-ghost btn-sm" onClick={() => toggle("zone", z.id, z.active)}><Power className="h-3.5 w-3.5" />{z.active ? "Deactivate" : "Activate"}</button>
                       <button className="btn btn-danger btn-sm" onClick={() => remove("zone", z.id, z.name)}><Trash2 className="h-3.5 w-3.5" />Delete</button>
                     </div>
@@ -114,7 +137,7 @@ export function OrgManager({ canManage }: { canManage: boolean }) {
                       </Row>
                       <div className="ml-6 border-l border-white/10 pl-2">
                         {a.parishes.map((p) => (
-                          <Row key={p.id} icon={Building2} name={p.name} active={p.active}>
+                          <Row key={p.id} icon={Building2} name={p.name} active={p.active} sub={p.address || undefined}>
                             <Btn icon={ArrowRightLeft} label="Transfer" onClick={() => setDlg({ kind: "transfer", parish: p })} />
                             <Btn icon={Pencil} label="Edit" onClick={() => setDlg({ kind: "parish", edit: p })} />
                             <Btn icon={Power} label="Toggle active" onClick={() => toggle("parish", p.id, p.active)} />
@@ -125,7 +148,7 @@ export function OrgManager({ canManage }: { canManage: boolean }) {
                     </div>
                   ))}
                   {z.direct.map((p) => (
-                    <Row key={p.id} icon={Building2} name={p.name} active={p.active} sub="Directly under zone">
+                    <Row key={p.id} icon={Building2} name={p.name} active={p.active} sub={p.address ? `Directly under zone · ${p.address}` : "Directly under zone"}>
                       <Btn icon={ArrowRightLeft} label="Transfer" onClick={() => setDlg({ kind: "transfer", parish: p })} />
                       <Btn icon={Pencil} label="Edit" onClick={() => setDlg({ kind: "parish", edit: p })} />
                       <Btn icon={Power} label="Toggle active" onClick={() => toggle("parish", p.id, p.active)} />
@@ -139,22 +162,43 @@ export function OrgManager({ canManage }: { canManage: boolean }) {
           );
         })}
       </div>
-      <OrgDialog dlg={dlg} data={data} onClose={() => setDlg(null)} onDone={load} />
+
+      <OrgDialog
+        dlg={dlg}
+        data={data}
+        onClose={() => setDlg(null)}
+        onDone={async (expandZoneId) => {
+          await load();
+          if (expandZoneId) setOpen((prev) => ({ ...prev, [expandZoneId]: true }));
+        }}
+      />
     </>
   );
 }
 
-function OrgDialog({ dlg, data, onClose, onDone }: { dlg: Dlg; data: { zones: Zone[]; areas: Area[]; parishes: Parish[] }; onClose: () => void; onDone: () => void }) {
+function OrgDialog({
+  dlg,
+  data,
+  onClose,
+  onDone,
+}: {
+  dlg: Dlg;
+  data: { zones: Zone[]; areas: Area[]; parishes: Parish[] };
+  onClose: () => void;
+  onDone: (expandZoneId?: string) => void | Promise<void>;
+}) {
   const toast = useToast();
   const [f, setF] = useState<any>({});
   const [busy, setBusy] = useState(false);
+
   useEffect(() => {
     if (!dlg) return;
-    if (dlg.kind === "zone") setF({ name: dlg.edit?.name ?? "", hasAreas: dlg.edit?.hasAreas ?? true });
-    if (dlg.kind === "area") setF({ name: dlg.edit?.name ?? "", zone: dlg.zone ?? dlg.edit?.zone ?? "" });
-    if (dlg.kind === "parish") setF({ name: dlg.edit?.name ?? "", zone: dlg.zone ?? dlg.edit?.zone ?? "", area: dlg.area ?? dlg.edit?.area ?? "", address: dlg.edit?.address ?? "" });
+    if (dlg.kind === "zone") setF({ name: dlg.edit?.name ?? "", description: dlg.edit?.description ?? "", hasAreas: dlg.edit?.hasAreas ?? true, initialItems: "" });
+    if (dlg.kind === "area") setF({ name: dlg.edit?.name ?? "", zone: dlg.zone ?? dlg.edit?.zone ?? "", newZoneName: "", createNewZone: false, initialParishes: "" });
+    if (dlg.kind === "parish") setF({ name: dlg.edit?.name ?? "", zone: dlg.zone ?? dlg.edit?.zone ?? "", area: dlg.area ?? dlg.edit?.area ?? "", newAreaName: "", createNewArea: false, bulkMode: false, bulkNames: "", address: dlg.edit?.address ?? "", pastorPhone: dlg.edit?.pastorPhone ?? "" });
     if (dlg.kind === "transfer") setF({ zone: dlg.parish.zone, area: dlg.parish.area ?? "", reason: "" });
   }, [dlg]);
+
   if (!dlg) return <Modal open={false} onClose={onClose} title=""><></></Modal>;
 
   const zoneOf = data.zones.find((z) => z.id === f.zone);
@@ -167,59 +211,216 @@ function OrgDialog({ dlg, data, onClose, onDone }: { dlg: Dlg; data: { zones: Zo
     setBusy(true);
     try {
       if (dlg!.kind === "transfer") {
-        await api("/api/org", { method: "PATCH", json: { type: "parish", id: dlg!.kind === "transfer" && dlg!.parish.id, zone: f.zone, area: f.area || null, reason: f.reason } });
+        await api("/api/org", { method: "PATCH", json: { type: "parish", id: dlg!.parish.id, zone: f.zone, area: f.area || null, reason: f.reason } });
         toast.ok("Parish transferred and logged");
-      } else if (isEdit) {
+        onClose();
+        await onDone(f.zone);
+        return;
+      }
+
+      if (isEdit) {
         const e2 = (dlg as any).edit;
         const body: any = { type: dlg!.kind, id: e2.id, name: f.name };
-        if (dlg!.kind === "zone") body.hasAreas = f.hasAreas;
-        if (dlg!.kind === "parish") body.address = f.address;
+        if (dlg!.kind === "zone") {
+          body.hasAreas = f.hasAreas;
+          body.description = f.description;
+        }
+        if (dlg!.kind === "parish") {
+          body.address = f.address;
+          body.pastorPhone = f.pastorPhone;
+        }
         await api("/api/org", { method: "PATCH", json: body });
         toast.ok("Saved");
-      } else {
-        const body: any = { type: dlg!.kind, name: f.name };
-        if (dlg!.kind === "zone") body.hasAreas = f.hasAreas;
-        if (dlg!.kind === "area") body.zone = f.zone;
-        if (dlg!.kind === "parish") { body.zone = f.zone; body.area = f.area || null; body.address = f.address; }
-        await api("/api/org", { method: "POST", json: body });
-        toast.ok("Added");
+        onClose();
+        await onDone(dlg!.kind === "zone" ? e2.id : e2.zone);
+        return;
       }
-      onClose(); onDone();
-    } catch (e: any) { toast.err(e.message); }
-    setBusy(false);
+
+      if (dlg!.kind === "zone") {
+        const items = splitLines(f.initialItems ?? "");
+        const r = await api("/api/org", {
+          method: "POST",
+          json: {
+            type: "zone",
+            name: f.name,
+            hasAreas: f.hasAreas,
+            description: f.description || undefined,
+            ...(f.hasAreas ? { areas: items } : { parishes: items }),
+          },
+        });
+        const extra = r.areasAdded ? ` with ${r.areasAdded} area${r.areasAdded === 1 ? "" : "s"}` : r.parishesAdded ? ` with ${r.parishesAdded} parish${r.parishesAdded === 1 ? "" : "es"}` : "";
+        toast.ok(`Zone added${extra}`);
+        onClose();
+        await onDone(r.id);
+        return;
+      }
+
+      if (dlg!.kind === "area") {
+        let zoneId = f.zone;
+        if (f.createNewZone) {
+          const zRes = await api("/api/org", { method: "POST", json: { type: "zone", name: f.newZoneName, hasAreas: true } });
+          zoneId = zRes.id;
+        }
+        const parishes = splitLines(f.initialParishes ?? "");
+        const r = await api("/api/org", { method: "POST", json: { type: "area", name: f.name, zone: zoneId, parishes } });
+        toast.ok(r.parishesAdded ? `Area added with ${r.parishesAdded} parish${r.parishesAdded === 1 ? "" : "es"}` : "Area added");
+        onClose();
+        await onDone(zoneId);
+        return;
+      }
+
+      // Add parish (single or bulk, optionally creating a new area inline)
+      let areaId: string | null = f.area || null;
+      if (zoneOf?.hasAreas && f.createNewArea) {
+        const aRes = await api("/api/org", { method: "POST", json: { type: "area", name: f.newAreaName, zone: f.zone } });
+        areaId = aRes.id;
+      }
+      if (f.bulkMode) {
+        const names = splitLines(f.bulkNames ?? "");
+        if (!names.length) throw new Error("Enter at least one parish name.");
+        const r = await api("/api/org", { method: "POST", json: { type: "bulk_parishes", zone: f.zone, area: areaId, names } });
+        toast.ok(`Added ${r.added} parish${r.added === 1 ? "" : "es"}${r.skipped ? ` (${r.skipped} skipped as duplicates)` : ""}`);
+      } else {
+        await api("/api/org", {
+          method: "POST",
+          json: {
+            type: "parish",
+            name: f.name,
+            zone: f.zone,
+            area: areaId,
+            address: f.address || undefined,
+            pastorPhone: f.pastorPhone || undefined,
+          },
+        });
+        toast.ok("Parish added");
+      }
+      onClose();
+      await onDone(f.zone);
+    } catch (e: any) {
+      toast.err(e.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
-  const placement = (
+  const placement = (allowInlineArea: boolean) => (
     <>
-      <div><label className="label">Zone</label>
-        <select className="input" required value={f.zone ?? ""} onChange={(e) => setF({ ...f, zone: e.target.value, area: "" })}>
-          <option value="">Select zone…</option>{data.zones.map((z) => <option key={z.id} value={z.id}>{z.name}{z.hasAreas ? "" : " (standalone)"}</option>)}
-        </select></div>
+      <div>
+        <label className="label">Zone</label>
+        <select className="input" required value={f.zone ?? ""} onChange={(e) => setF({ ...f, zone: e.target.value, area: "", createNewArea: false })}>
+          <option value="">Select zone…</option>
+          {data.zones.map((z) => <option key={z.id} value={z.id}>{z.name}{z.hasAreas ? "" : " (standalone)"}</option>)}
+        </select>
+      </div>
       {zoneOf?.hasAreas && (
-        <div><label className="label">Area</label>
-          <select className="input" required value={f.area ?? ""} onChange={(e) => setF({ ...f, area: e.target.value })}><option value="">Select area…</option>{areaOpts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <label className="label !mb-0">Area</label>
+            {allowInlineArea && (
+              <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => setF({ ...f, createNewArea: !f.createNewArea, area: "" })}>
+                {f.createNewArea ? "Choose existing area" : "+ Create new area"}
+              </button>
+            )}
+          </div>
+          {allowInlineArea && f.createNewArea ? (
+            <input className="input" required minLength={2} placeholder="New area name" value={f.newAreaName ?? ""} onChange={(e) => setF({ ...f, newAreaName: e.target.value })} />
+          ) : (
+            <select className="input" required value={f.area ?? ""} onChange={(e) => setF({ ...f, area: e.target.value })}>
+              <option value="">Select area…</option>
+              {areaOpts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          )}
+          {allowInlineArea && !f.createNewArea && areaOpts.length === 0 && (
+            <p className="hint">This zone has no areas yet — click <b>+ Create new area</b> above to add one right now.</p>
+          )}
+        </div>
       )}
-      {zoneOf && !zoneOf.hasAreas && <p className="badge-ok rounded-xl p-3 text-xs">This is a standalone zone: the parish will sit directly under it.</p>}
+      {zoneOf && !zoneOf.hasAreas && <p className="badge-ok rounded-xl p-3 text-xs">This is a standalone zone: parishes sit directly under it.</p>}
     </>
   );
 
   return (
     <Modal open onClose={onClose} title={title}>
       <form onSubmit={submit} className="space-y-4">
-        {dlg.kind !== "transfer" && <div><label className="label">Name</label><input className="input" required autoFocus value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>}
+        {dlg.kind === "parish" && !isEdit && (
+          <div className="flex gap-2 rounded-xl bg-white/5 p-1">
+            <button type="button" className={cn("flex-1 rounded-lg py-1.5 text-xs font-semibold", !f.bulkMode ? "bg-brand/20 text-brand" : "text-white/70 hover:text-white")} onClick={() => setF({ ...f, bulkMode: false })}>Single parish</button>
+            <button type="button" className={cn("flex-1 rounded-lg py-1.5 text-xs font-semibold", f.bulkMode ? "bg-brand/20 text-brand" : "text-white/70 hover:text-white")} onClick={() => setF({ ...f, bulkMode: true })}>Add multiple</button>
+          </div>
+        )}
+
+        {dlg.kind !== "transfer" && !(dlg.kind === "parish" && !isEdit && f.bulkMode) && (
+          <div><label className="label">Name</label><input className="input" required autoFocus value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+        )}
+
         {dlg.kind === "zone" && (
-          <button type="button" onClick={() => setF({ ...f, hasAreas: !f.hasAreas })} className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left">
-            <span><span className="block text-sm font-medium">{f.hasAreas ? "This zone has areas" : "Standalone zone"}</span><span className="block text-xs text-white/65">{f.hasAreas ? "Parishes sit under areas." : "Parishes sit directly under the zone."}</span></span>
-            <span className={cn("relative h-6 w-11 rounded-full transition", f.hasAreas ? "bg-brand" : "bg-white/20")}><span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all", f.hasAreas ? "left-[22px]" : "left-0.5")} /></span>
-          </button>
+          <>
+            <div><label className="label">Description (optional)</label><input className="input" maxLength={300} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Optional note about this zone" /></div>
+            <button type="button" onClick={() => setF({ ...f, hasAreas: !f.hasAreas })} className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left">
+              <span><span className="block text-sm font-medium">{f.hasAreas ? "This zone has areas" : "Standalone zone"}</span><span className="block text-xs text-white/65">{f.hasAreas ? "Parishes sit under areas." : "Parishes sit directly under the zone."}</span></span>
+              <span className={cn("relative h-6 w-11 rounded-full transition", f.hasAreas ? "bg-brand" : "bg-white/20")}><span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all", f.hasAreas ? "left-[22px]" : "left-0.5")} /></span>
+            </button>
+            {!isEdit && (
+              <div>
+                <label className="label">{f.hasAreas ? "Initial areas (optional, one per line)" : "Initial parishes (optional, one per line)"}</label>
+                <textarea className="input min-h-20" value={f.initialItems ?? ""} onChange={(e) => setF({ ...f, initialItems: e.target.value })} placeholder={f.hasAreas ? "Area 1\nArea 2" : "Parish 1\nParish 2"} />
+                <p className="hint">You can also add more later from the zone or top buttons.</p>
+              </div>
+            )}
+          </>
         )}
+
         {dlg.kind === "area" && !isEdit && (
-          <div><label className="label">Zone</label><select className="input" required value={f.zone ?? ""} onChange={(e) => setF({ ...f, zone: e.target.value })}><option value="">Select zone…</option>{data.zones.filter((z) => z.hasAreas).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select></div>
+          <>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="label !mb-0">Zone</label>
+                <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => setF({ ...f, createNewZone: !f.createNewZone, zone: "" })}>
+                  {f.createNewZone ? "Choose existing zone" : "+ Create new zone"}
+                </button>
+              </div>
+              {f.createNewZone ? (
+                <input className="input" required minLength={2} placeholder="New zone name (with areas)" value={f.newZoneName ?? ""} onChange={(e) => setF({ ...f, newZoneName: e.target.value })} />
+              ) : (
+                <select className="input" required value={f.zone ?? ""} onChange={(e) => setF({ ...f, zone: e.target.value })}>
+                  <option value="">Select zone…</option>
+                  {data.zones.filter((z) => z.hasAreas).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                </select>
+              )}
+            </div>
+            <div>
+              <label className="label">Initial parishes in this area (optional, one per line)</label>
+              <textarea className="input min-h-20" value={f.initialParishes ?? ""} onChange={(e) => setF({ ...f, initialParishes: e.target.value })} placeholder={"Grace Parish\nVictory Parish"} />
+            </div>
+          </>
         )}
-        {dlg.kind === "parish" && !isEdit && placement}
-        {dlg.kind === "parish" && <div><label className="label">Address (optional)</label><input className="input" value={f.address ?? ""} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>}
-        {dlg.kind === "transfer" && (<>{placement}<div><label className="label">Reason for transfer</label><textarea className="input" required rows={3} value={f.reason ?? ""} onChange={(e) => setF({ ...f, reason: e.target.value })} /><p className="hint">Recorded in the parish history and audit log.</p></div></>)}
-        <button className="btn btn-primary w-full py-3" disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{dlg.kind === "transfer" ? "Transfer parish" : "Save"}</button>
+
+        {dlg.kind === "parish" && !isEdit && placement(true)}
+        {dlg.kind === "parish" && !isEdit && f.bulkMode && (
+          <div>
+            <label className="label">Parish names (one per line or comma-separated)</label>
+            <textarea className="input min-h-28" required value={f.bulkNames ?? ""} onChange={(e) => setF({ ...f, bulkNames: e.target.value })} placeholder={"Faith Parish\nHope Parish\nLove Parish"} />
+            <p className="hint">Duplicates already inside the selected zone/area are skipped automatically.</p>
+          </div>
+        )}
+        {dlg.kind === "parish" && !(f.bulkMode && !isEdit) && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label className="label">Address (optional)</label><input className="input" value={f.address ?? ""} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
+            <div><label className="label">Pastor phone (optional)</label><input className="input" value={f.pastorPhone ?? ""} onChange={(e) => setF({ ...f, pastorPhone: e.target.value })} /></div>
+          </div>
+        )}
+
+        {dlg.kind === "transfer" && (
+          <>
+            {placement(false)}
+            <div><label className="label">Reason for transfer</label><textarea className="input" required rows={3} value={f.reason ?? ""} onChange={(e) => setF({ ...f, reason: e.target.value })} /><p className="hint">Recorded in the parish history and audit log.</p></div>
+          </>
+        )}
+
+        <button className="btn btn-primary w-full py-3" disabled={busy}>
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+          {dlg.kind === "transfer" ? "Transfer parish" : dlg.kind === "parish" && !isEdit && f.bulkMode ? "Add parishes" : "Save"}
+        </button>
       </form>
     </Modal>
   );

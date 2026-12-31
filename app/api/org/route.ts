@@ -14,11 +14,52 @@ export const dynamic = "force-dynamic";
 
 const oid = z.string().refine((v) => mongoose.isValidObjectId(v), "Invalid id");
 const name = z.string().trim().min(2, "Name is too short").max(80);
+const nameList = z.array(z.string().trim().min(2, "Name is too short").max(80)).max(200).optional().default([]);
+
+/** Splits, trims and deduplicates names case-insensitively while preserving display casing. */
+function uniqueNames(items: string[] | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items ?? []) {
+    const v = raw.trim().replace(/\s+/g, " ");
+    if (v.length < 2) continue;
+    const k = keyOf(v);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(v);
+  }
+  return out;
+}
 
 const createSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("zone"), name, hasAreas: z.boolean().default(true), description: z.string().max(300).optional() }),
-  z.object({ type: z.literal("area"), name, zone: oid }),
-  z.object({ type: z.literal("parish"), name, zone: oid, area: oid.nullable().optional(), address: z.string().max(200).optional() }),
+  z.object({
+    type: z.literal("zone"),
+    name,
+    hasAreas: z.boolean().default(true),
+    description: z.string().max(300).optional(),
+    areas: nameList,
+    parishes: nameList,
+  }),
+  z.object({
+    type: z.literal("area"),
+    name,
+    zone: oid,
+    parishes: nameList,
+  }),
+  z.object({
+    type: z.literal("parish"),
+    name,
+    zone: oid,
+    area: oid.nullable().optional(),
+    address: z.string().max(200).optional(),
+    pastorPhone: z.string().max(40).optional(),
+  }),
+  z.object({
+    type: z.literal("bulk_parishes"),
+    zone: oid,
+    area: oid.nullable().optional(),
+    names: z.array(z.string().trim().min(2, "Name is too short").max(80)).min(1, "Enter at least one parish name").max(200),
+  }),
 ]);
 
 const patchSchema = z.object({
@@ -29,6 +70,7 @@ const patchSchema = z.object({
   hasAreas: z.boolean().optional(),
   description: z.string().max(300).optional(),
   address: z.string().max(200).optional(),
+  pastorPhone: z.string().max(40).optional(),
   zone: oid.optional(),
   area: oid.nullable().optional(),
   reason: z.string().max(300).optional(),
@@ -72,19 +114,65 @@ export const POST = handle(async (req) => {
   const user = await requireApiUser(PERMS.orgManage);
   const input = createSchema.parse(await req.json());
   const { Zone, Area, Parish } = await getDb();
-  let doc: any;
+
+  const insertParishes = async (zoneId: string, areaId: string | null, rawNames: string[]) => {
+    const clean = uniqueNames(rawNames);
+    if (!clean.length) return { added: 0, skipped: 0 };
+    const existing = await Parish.find({ zone: zoneId, area: areaId }, { nameKey: 1 }).lean<any[]>();
+    const have = new Set(existing.map((p) => p.nameKey));
+    const toCreate = clean.filter((n) => !have.has(keyOf(n)));
+    for (const n of toCreate) {
+      await Parish.create({ name: n, nameKey: keyOf(n), zone: zoneId, area: areaId });
+    }
+    return { added: toCreate.length, skipped: clean.length - toCreate.length };
+  };
+
   if (input.type === "zone") {
-    doc = await Zone.create({ name: input.name, nameKey: keyOf(input.name), hasAreas: input.hasAreas, description: input.description });
-  } else if (input.type === "area") {
+    const doc = await Zone.create({ name: input.name, nameKey: keyOf(input.name), hasAreas: input.hasAreas, description: input.description });
+    let areasAdded = 0;
+    let parishesAdded = 0;
+    if (input.hasAreas) {
+      const cleanAreas = uniqueNames(input.areas);
+      for (const n of cleanAreas) {
+        await Area.create({ name: n, nameKey: keyOf(n), zone: doc._id });
+        areasAdded++;
+      }
+    } else if (input.parishes?.length) {
+      const res = await insertParishes(String(doc._id), null, input.parishes);
+      parishesAdded = res.added;
+    }
+    await audit(user, "org.zone.create", input.name, { entity: "zone", entityId: String(doc._id), after: { hasAreas: input.hasAreas, areasAdded, parishesAdded } }, req);
+    return { id: String(doc._id), areasAdded, parishesAdded };
+  }
+
+  if (input.type === "area") {
     const zone = await Zone.findById(input.zone).lean<any>();
     if (!zone) throw new ApiError(400, "That zone doesn't exist.");
     if (!zone.hasAreas) throw new ApiError(400, `"${zone.name}" is a standalone zone. Switch it to "has areas" first, or add parishes directly.`);
-    doc = await Area.create({ name: input.name, nameKey: keyOf(input.name), zone: input.zone });
-  } else {
-    await validatePlacement(input.zone, input.area);
-    doc = await Parish.create({ name: input.name, nameKey: keyOf(input.name), zone: input.zone, area: input.area || null, address: input.address });
+    const doc = await Area.create({ name: input.name, nameKey: keyOf(input.name), zone: input.zone });
+    const res = input.parishes?.length ? await insertParishes(input.zone, String(doc._id), input.parishes) : { added: 0, skipped: 0 };
+    await audit(user, "org.area.create", input.name, { entity: "area", entityId: String(doc._id), after: { zone: input.zone, parishesAdded: res.added } }, req);
+    return { id: String(doc._id), parishesAdded: res.added, parishesSkipped: res.skipped };
   }
-  await audit(user, `org.${input.type}.create`, input.name, undefined, req);
+
+  if (input.type === "bulk_parishes") {
+    const areaId = input.area || null;
+    await validatePlacement(input.zone, areaId);
+    const res = await insertParishes(input.zone, areaId, input.names);
+    await audit(user, "org.parish.bulk_create", `${res.added} parishes`, { entity: "parish", entityId: input.zone, after: { zone: input.zone, area: areaId, added: res.added, skipped: res.skipped } }, req);
+    return { ok: true, added: res.added, skipped: res.skipped };
+  }
+
+  await validatePlacement(input.zone, input.area);
+  const doc = await Parish.create({
+    name: input.name,
+    nameKey: keyOf(input.name),
+    zone: input.zone,
+    area: input.area || null,
+    address: input.address,
+    ...(input.pastorPhone ? { pastorPhone: input.pastorPhone } : {}),
+  });
+  await audit(user, "org.parish.create", input.name, { entity: "parish", entityId: String(doc._id), after: { zone: input.zone, area: input.area || null } }, req);
   return { id: String(doc._id) };
 });
 
@@ -129,6 +217,7 @@ export const PATCH = handle(async (req) => {
   if (p.name) { parish.name = p.name; parish.nameKey = keyOf(p.name); }
   if (p.active !== undefined) parish.active = p.active;
   if (p.address !== undefined) parish.address = p.address;
+  if (p.pastorPhone !== undefined) parish.pastorPhone = p.pastorPhone;
   if (p.zone !== undefined) {
     const newArea = p.area ?? null;
     await validatePlacement(p.zone, newArea);
