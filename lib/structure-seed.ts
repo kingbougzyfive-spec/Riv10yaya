@@ -3,8 +3,57 @@ import { getDbRaw as getDb } from "./db";
 import { RIVERS10_STRUCTURE } from "./rccg-structure";
 
 export type SyncResult = { zones: number; areas: number; parishes: number; skipped: number; totals: { zones: number; areas: number; parishes: number } };
+export type PendingUpdates = { zones: number; areas: number; parishes: number; total: number };
 
 const isDup = (e: any) => e?.code === 11000 || e?.writeErrors?.every?.((w: any) => w?.err?.code === 11000 || w?.code === 11000);
+
+/** Counts how many official Rivers Province 10 zones, areas and parishes are not in the database yet. Read-only. */
+export async function pendingStructureUpdates(): Promise<PendingUpdates> {
+  const { Zone, Area, Parish } = await getDb();
+  const [zones, areas, parishes] = await Promise.all([
+    Zone.find({}, { nameKey: 1, code: 1, hasAreas: 1 }).lean<any[]>(),
+    Area.find({}, { nameKey: 1, zone: 1, code: 1 }).lean<any[]>(),
+    Parish.find({}, { nameKey: 1, zone: 1, area: 1, code: 1 }).lean<any[]>(),
+  ]);
+  const zoneKeys = new Set(zones.map((z) => z.nameKey));
+  const zoneCodes = new Set(zones.map((z) => z.code).filter(Boolean));
+  const zoneByKey = new Map(zones.map((z) => [z.nameKey, z]));
+  const zoneByCode = new Map(zones.filter((z) => z.code).map((z) => [z.code, z]));
+  const zoneOf = (z: { name: string; code: string }) => zoneByCode.get(z.code) ?? zoneByKey.get(keyOf(z.name));
+  const haveArea = new Set(areas.flatMap((a) => [`${a.zone}|${a.nameKey}`, ...(a.code ? [`${a.zone}|code:${a.code}`] : [])]));
+  const areaByKey = new Map(areas.flatMap((a) => [[`${a.zone}|${a.nameKey}`, a], ...(a.code ? [[`${a.zone}|code:${a.code}`, a]] : [])] as [string, any][]));
+  const haveParish = new Set(parishes.flatMap((p) => [`${p.zone}|${p.area ?? ""}|${p.nameKey}`, ...(p.code ? [`code:${p.code}`] : [])]));
+
+  let missingZones = 0;
+  let missingAreas = 0;
+  let missingParishes = 0;
+  for (const z of RIVERS10_STRUCTURE) {
+    const existingZone = zoneOf(z);
+    if (!existingZone && !zoneKeys.has(keyOf(z.name)) && !zoneCodes.has(z.code)) {
+      missingZones++;
+      missingAreas += z.areas.length;
+      missingParishes += z.areas.reduce((n, a) => n + a.parishes.length, 0);
+      continue;
+    }
+    if (!existingZone || !existingZone.hasAreas) continue;
+    const zid = existingZone._id;
+    for (const a of z.areas) {
+      const existingArea = areaByKey.get(`${zid}|code:${a.code}`) ?? areaByKey.get(`${zid}|${keyOf(a.name)}`);
+      if (!existingArea && !haveArea.has(`${zid}|${keyOf(a.name)}`) && !haveArea.has(`${zid}|code:${a.code}`)) {
+        missingAreas++;
+        missingParishes += a.parishes.length;
+        continue;
+      }
+      if (!existingArea) continue;
+      for (const p of a.parishes) {
+        if (!haveParish.has(`${zid}|${existingArea._id}|${keyOf(p.name)}`) && !haveParish.has(`code:${p.code}`)) {
+          missingParishes++;
+        }
+      }
+    }
+  }
+  return { zones: missingZones, areas: missingAreas, parishes: missingParishes, total: missingZones + missingAreas + missingParishes };
+}
 
 /**
  * Adds every Rivers Province 10 zone, area and parish from the official list that is not in the database yet.

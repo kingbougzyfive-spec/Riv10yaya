@@ -1,9 +1,11 @@
-import { Building2, Database, Layers, MapPin, Palette, ImageIcon, Users, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Building2, Database, Layers, MapPin, Palette, ImageIcon, Users, AlertTriangle, CheckCircle2, Plus } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/admin/AdminShell";
+import { StructureUpdateButton } from "@/components/admin/StructureUpdateButton";
 import { requirePageUser } from "@/lib/auth";
 import { connectionViews, failoverNote, getDb } from "@/lib/db";
+import { pendingStructureUpdates } from "@/lib/structure-seed";
 import { can, PERMS } from "@/lib/rbac";
 import { ROLE_LABELS } from "@/lib/roles";
 import { resolveIdentity } from "@/lib/scope";
@@ -19,11 +21,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const { Zone, Area, Parish, User, Media, Audit, Announcement, Department, AdminRequest } = await getDb();
   const waiting = can(user.role, "users") ? await AdminRequest.countDocuments({ status: "pending" }) : 0;
-  const [zones, areas, parishes, users, media, recent, sampleZones, sampleOther] = await Promise.all([
+  const canManageOrg = can(user.role, "orgManage");
+  const [zones, areas, parishes, users, media, recent, sampleZones, sampleOther, pendingUpdates] = await Promise.all([
     Zone.countDocuments(), Area.countDocuments(), Parish.countDocuments(), can(user.role, "users") ? User.countDocuments() : Promise.resolve(0), Media.countDocuments(),
     can(user.role, "audit") ? Audit.find().sort({ createdAt: -1 }).limit(6).lean<any[]>() : Promise.resolve([]),
     user.role === "super_admin" ? Zone.countDocuments({ isSample: true }) : Promise.resolve(0),
     user.role === "super_admin" ? Promise.all([Announcement.countDocuments({ isSample: true }), Department.countDocuments({ isSample: true })]).then((a) => a[0] + a[1]) : Promise.resolve(0),
+    canManageOrg ? pendingStructureUpdates().catch(() => null) : Promise.resolve(null),
   ]);
   // Monthly to-do for the people who must submit a report
   let todo: { done: boolean; label: string } | null = null;
@@ -55,7 +59,25 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title={`Hello, ${user.name.split(" ")[0]}`} subtitle={`You're signed in as ${ROLE_LABELS[user.role]}.`} />
+      <PageHeader
+        title={`Hello, ${user.name.split(" ")[0]}`}
+        subtitle={`You're signed in as ${ROLE_LABELS[user.role]}.`}
+        actions={canManageOrg ? <StructureUpdateButton initial={pendingUpdates} /> : undefined}
+      />
+      {canManageOrg && (
+        <div className="glass mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="min-w-0">
+            <p className="text-sm font-bold">Zones, areas &amp; parishes</p>
+            <p className="text-xs text-white/65">Manually add a new zone, add an area to a zone, or add one or multiple parishes.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/organizations?add=zone" className="btn btn-ghost btn-sm"><Plus className="h-3.5 w-3.5" />Add zone</Link>
+            <Link href="/admin/organizations?add=area" className="btn btn-ghost btn-sm"><Plus className="h-3.5 w-3.5" />Add area</Link>
+            <Link href="/admin/organizations?add=parish" className="btn btn-primary btn-sm"><Plus className="h-3.5 w-3.5" />Add parish</Link>
+            <Link href="/admin/organizations" className="btn btn-ghost btn-sm">Open Organisations</Link>
+          </div>
+        </div>
+      )}
       {sp.denied && <p className="badge-warn mb-4 rounded-xl p-3 text-sm">You don't have access to that page.</p>}
       {waiting > 0 && <Link href="/admin/requests" className="badge-warn mb-4 block rounded-xl p-3 text-sm font-medium hover:opacity-90">{waiting} administrator registration{waiting > 1 ? "s are" : " is"} waiting for your approval. Review {waiting > 1 ? "them" : "it"}</Link>}
       {user.role === "super_admin" && zones === 0 && <SeedButton />}
