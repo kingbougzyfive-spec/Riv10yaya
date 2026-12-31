@@ -4,6 +4,7 @@ import { ArrowRight, Download, Facebook, Instagram, Mail, MapPin, Menu, Phone, Q
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { isYayaLifeEnabled } from "@/lib/yaya-life";
 import { mediaUrl, type SiteData } from "@/lib/site-types";
 import { Reveal } from "@/components/ui/Reveal";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -20,7 +21,7 @@ export const NAV = [
   { href: "/zones", label: "Zones & Areas" },
   { href: "/gallery", label: "Gallery" },
   { href: "/contact", label: "Contact" },
-  ...(process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED === "true" ? [{ href: "/yaya-life", label: "YAYA Life" }] : []),
+  ...(isYayaLifeEnabled() ? [{ href: "/yaya-life", label: "YAYA Life" }] : []),
 ];
 
 export function Logo({ site, size = 40 }: { site: SiteData; size?: number }) {

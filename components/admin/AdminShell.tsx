@@ -10,6 +10,7 @@ import { NotificationBell } from "./NotificationBell";
 import { api } from "@/lib/fetcher";
 import { signOutEverywhereLocal } from "@/lib/session-client";
 import { can } from "@/lib/rbac";
+import { isYayaLifeEnabled } from "@/lib/yaya-life";
 import { ROLE_LABELS, type Role } from "@/lib/roles";
 
 const ITEMS = [
@@ -88,7 +89,7 @@ export function AdminShell({ user, brand, children, nav, home = "/admin" }: { us
         );
       })}
       <div className="mt-auto space-y-1 pt-4">
-        {process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED === "true" && (
+        {isYayaLifeEnabled() && (
           <>
             <Link href="/yaya-life" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-brand hover:bg-brand/10"><Sparkles className="h-4 w-4" />YAYA Life</Link>
             {can(user.role, "yayaLifeAdmin") && (

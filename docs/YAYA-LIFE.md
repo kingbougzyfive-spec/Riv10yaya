@@ -12,14 +12,14 @@ YAYA Life is an additive, feature-flagged professional development and opportuni
 
 ## 2. Feature Flags & Rollout
 
-All YAYA Life UI links, pages, and API routes are gated off by default:
+YAYA Life is **enabled by default** with zero Vercel environment variables required. To disable it or any individual module as a kill switch, set:
 
 ```env
 YAYA_LIFE_ENABLED=false
 NEXT_PUBLIC_YAYA_LIFE_ENABLED=false
 ```
 
-Set both to `true` to enable YAYA Life. Individual modules can be toggled off via:
+(In Vercel, any `NEXT_PUBLIC_*` variable must use `visibility: config`, not `secret`.) Individual modules can be toggled off via:
 `YAYA_LIFE_MODULE_<MODULE>=false` (`OPPORTUNITIES`, `TALENT`, `BUSINESSES`, `SERVICES`, `ACADEMY`, `MENTORSHIP`, `COMMUNITY`, `PASSPORT`, `VOLUNTEERING`, `ENTERPRISE`).
 
 When disabled, Main Rivers 10 YAYA operates identically and YAYA Life routes/APIs return `404`.

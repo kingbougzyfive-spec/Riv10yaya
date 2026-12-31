@@ -10,6 +10,7 @@ import { ChangePassword } from "@/components/ChangePassword";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/fetcher";
+import { isYayaLifeEnabled } from "@/lib/yaya-life";
 import { signOutEverywhereLocal } from "@/lib/session-client";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 
@@ -63,7 +64,7 @@ export function MemberPortal({ view = "overview" }: { view?: MemberView }) {
       </motion.div>
 
       <div className="space-y-5">
-        {process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED === "true" && (
+        {isYayaLifeEnabled() && (
           <Link href="/yaya-life" className="inline-flex w-fit items-center rounded-xl border border-brand/30 bg-brand/10 px-4 py-2 text-sm font-semibold text-brand hover:bg-brand/20">
             Open YAYA Life <span aria-hidden className="ml-2">→</span>
           </Link>

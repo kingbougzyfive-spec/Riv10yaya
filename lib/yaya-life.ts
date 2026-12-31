@@ -15,9 +15,9 @@ export const YAYA_LIFE_MODULES = [
 
 export type YayaLifeModule = (typeof YAYA_LIFE_MODULES)[number];
 
-/** YAYA Life is opt-in until the rollout flag is enabled in the deployment environment. */
+/** YAYA Life is enabled by default; set either env var to "false" as a kill switch. */
 export function isYayaLifeEnabled(): boolean {
-  return process.env.YAYA_LIFE_ENABLED === "true" || process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED === "true";
+  return process.env.YAYA_LIFE_ENABLED !== "false" && process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED !== "false";
 }
 
 /** Per-module kill switch. Modules are on when YAYA Life is on unless explicitly set to "false". */

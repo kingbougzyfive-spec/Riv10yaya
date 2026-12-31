@@ -13,21 +13,27 @@ const test = (name, fn) => {
   catch (e) { bad++; console.log(`FAIL ${name}: ${e.message}`); }
 };
 
-test("feature flag defaults to disabled", () => {
+test("feature flag defaults to enabled and honors false kill switch", () => {
   delete process.env.YAYA_LIFE_ENABLED;
   delete process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED;
+  assert.equal(mod.isYayaLifeEnabled(), true);
+  assert.equal(mod.isYayaLifeModuleEnabled("opportunities"), true);
+  process.env.YAYA_LIFE_ENABLED = "false";
   assert.equal(mod.isYayaLifeEnabled(), false);
   assert.equal(mod.isYayaLifeModuleEnabled("opportunities"), false);
+  delete process.env.YAYA_LIFE_ENABLED;
+  process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED = "false";
+  assert.equal(mod.isYayaLifeEnabled(), false);
+  delete process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED;
 });
 
-test("feature flag and per-module kill switch work", () => {
-  process.env.YAYA_LIFE_ENABLED = "true";
+test("per-module kill switch disables only that module", () => {
+  delete process.env.YAYA_LIFE_ENABLED;
+  delete process.env.NEXT_PUBLIC_YAYA_LIFE_ENABLED;
   delete process.env.YAYA_LIFE_MODULE_ENTERPRISE;
-  assert.equal(mod.isYayaLifeEnabled(), true);
   assert.equal(mod.isYayaLifeModuleEnabled("opportunities"), true);
   process.env.YAYA_LIFE_MODULE_ENTERPRISE = "false";
   assert.equal(mod.isYayaLifeModuleEnabled("enterprise"), false);
-  delete process.env.YAYA_LIFE_ENABLED;
   delete process.env.YAYA_LIFE_MODULE_ENTERPRISE;
 });
 
